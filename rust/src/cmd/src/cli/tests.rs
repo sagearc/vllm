@@ -50,6 +50,34 @@ fn topology(args: &ServeArgs) -> DataParallelTopology {
 }
 
 #[test]
+fn remote_generation_requires_the_worker_context_limit() {
+    let args = [
+        "vllm-rs",
+        "serve",
+        "org/model",
+        "--remote-generation-url",
+        "http://worker:50051",
+    ];
+    let error = Cli::try_parse_from(args).unwrap_err();
+    assert_eq!(
+        error.kind(),
+        clap::error::ErrorKind::MissingRequiredArgument
+    );
+    assert!(error.to_string().contains("--max-model-len"));
+
+    for (value, expected) in [("2K", Some(2048)), ("auto", None), ("0", None)] {
+        let Command::Serve(serve) =
+            Cli::try_parse_from(args.into_iter().chain(["--max-model-len", value]))
+                .unwrap()
+                .command
+        else {
+            panic!("expected serve");
+        };
+        assert_eq!(serve.remote_max_model_len().ok().map(|n| n.get()), expected);
+    }
+}
+
+#[test]
 fn bench_serve_args_parse_without_managed_engine_repartition() {
     let cli = Cli::try_parse_from([
         "vllm-rs",
@@ -274,12 +302,12 @@ fn serve_args_forward_python_flags_with_separator() {
         Cli {
             command: Serve(
                 ServeArgs {
-                    remote_generation_url: None,
                     headless: false,
                     host: "127.0.0.1",
                     port: 8000,
                     uds: None,
                     grpc_port: None,
+                    remote_generation_url: None,
                     runtime: SharedRuntimeArgs {
                         model: ModelArgs {
                             id: "Qwen/Qwen3-0.6B",
@@ -1442,25 +1470,6 @@ fn int_flag_parses_like_python_bool_int() {
         "true" -> Err("`true` is not an integer")
         "" -> Err("`` is not an integer")"#]]
     .assert_eq(&parsed);
-}
-
-#[test]
-fn serve_parses_remote_generation_and_model_limit() {
-    let url = "http://127.0.0.1:50051";
-    let cli = Cli::try_parse_from([
-        "vllm-rs",
-        "serve",
-        "Qwen/Qwen3-0.6B",
-        "--remote-generation-url",
-        url,
-        "--max-model-len=1K",
-    ])
-    .unwrap();
-    let Command::Serve(serve) = cli.command else {
-        panic!("expected serve args");
-    };
-    assert_eq!(serve.remote_generation_url.as_deref(), Some(url));
-    assert_eq!(serve.remote_max_model_len().unwrap().unwrap().get(), 1024);
 }
 
 #[test]
@@ -3616,12 +3625,12 @@ fn serve_args_accept_handshake_aliases() {
         Cli {
             command: Serve(
                 ServeArgs {
-                    remote_generation_url: None,
                     headless: false,
                     host: "127.0.0.1",
                     port: 8000,
                     uds: None,
                     grpc_port: None,
+                    remote_generation_url: None,
                     runtime: SharedRuntimeArgs {
                         model: ModelArgs {
                             id: "Qwen/Qwen3-0.6B",

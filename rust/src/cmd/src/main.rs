@@ -13,6 +13,7 @@ use thiserror_ext::AsReport as _;
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 use vllm_managed_engine::ManagedEngineHandle;
+use vllm_remote_llm::GrpcLlm;
 use vllm_server::{LlmSource, Server};
 use vllm_tracing::LogLevel;
 
@@ -166,10 +167,10 @@ async fn async_main(cli: Cli) -> Result<()> {
             vllm_bench::run(bench_args).await
         }
         Command::Serve(args) => {
-            let mut server_config = args.to_server_config();
+            let server_config = args.to_server_config();
             if let Some(url) = &args.remote_generation_url {
-                server_config.max_model_len = args.remote_max_model_len()?;
-                return Server::new(server_config, LlmSource::RemoteGrpc(url.clone()))
+                let llm = GrpcLlm::from_url(url.clone(), args.remote_max_model_len()?)?;
+                return Server::new(server_config, LlmSource::Provided(Box::new(llm)))
                     .serve(shutdown_signal())
                     .await;
             }
